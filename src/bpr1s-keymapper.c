@@ -52,6 +52,7 @@
 #define EV_SYN 0x00u
 #define EV_KEY 0x01u
 #define SYN_REPORT 0u
+#define SYN_DROPPED 3u
 #define KEY_ENTER 28u
 #define KEY_BACK 158u
 #define KEY_HOMEPAGE 172u
@@ -64,6 +65,9 @@
 
 #ifndef EVIOCGBIT
 #define EVIOCGBIT(ev, len) _IOC(_IOC_READ, 'E', 0x20 + (ev), len)
+#endif
+#ifndef EVIOCGKEY
+#define EVIOCGKEY(len) _IOC(_IOC_READ, 'E', 0x18, len)
 #endif
 
 struct input_event32 {
@@ -192,6 +196,11 @@ static void resolve_status_path(void) {
 static void logmsg(const char *fmt, ...) {
     if (!verbose)
         return;
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    struct tm tm;
+    localtime_r(&ts.tv_sec, &tm);
+    fprintf(stderr, "%02d:%02d:%02d ", tm.tm_hour, tm.tm_min, tm.tm_sec);
     va_list ap;
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
@@ -261,9 +270,27 @@ static void action_special_key(const char *key) {
     action_luna("luna://com.webos.service.networkinput/sendSpecialKey", payload);
 }
 
+static int key_is_down(uint16_t code) {
+    uint8_t keys[(KEY_MAX + 8) / 8];
+    memset(keys, 0, sizeof keys);
+    if (write_fd < 0 || ioctl(write_fd, EVIOCGKEY(sizeof keys), keys) < 0)
+        return 0;
+    return keys[code / 8] & (1u << (code % 8));
+}
+
+static void diagnose_inject(uint16_t code, int32_t value) {
+    int down = key_is_down(code);
+    if (value == 1 && down)
+        logmsg("diagnose: key 0x%x already down before injected down", code);
+    else if (value == 2 && !down)
+        logmsg("diagnose: repeat for key 0x%x without down", code);
+}
+
 static void inject_key(uint16_t code, int32_t value) {
     if (write_fd < 0)
         return;
+    if (verbose)
+        diagnose_inject(code, value);
     struct input_event32 ev[2];
     memset(ev, 0, sizeof ev);
     ev[0].type = EV_KEY;
@@ -342,6 +369,10 @@ static void run_config_action(int i, const struct input_event32 *ev) {
 }
 
 static void handle_event(int fd, const struct input_event32 *ev) {
+    if (ev->type == EV_SYN && ev->code == SYN_DROPPED) {
+        logmsg("diagnose: SYN_DROPPED on fd %d, evdev buffer overflow, state may be stale", fd);
+        return;
+    }
     if (ev->type != EV_KEY)
         return;
     if (fd == write_fd && ev->code < ECHO_PENDING_MAX && echo_pending[ev->code] > 0) {
