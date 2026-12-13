@@ -3,11 +3,35 @@
 All notable changes to this project. Generated from Conventional Commits with
 `git-cliff -o CHANGELOG.md`.
 
+## v1.3.0 - 2026-12-13
+
+### Documentation
+
+- **repo:** motivate minimalist remote use and regenerate repo files
+- show the supported remote in the README
+- document the diagnostics toggle
+
+### Features
+
+- **repo:** add fullDescriptionUrl for channel details screen
+- **docs:** add status page screenshots
+- **repo:** show screenshots inside the channel description
+- **daemon:** log stale key state and evdev buffer drops
+- **app:** toggle verbose logging and show the log
+
+### Maintenance
+
+- **repo:** regenerate manifest appDescription
+
 ## v1.2.5 - 2026-11-15
 
 ### Bug fixes
 
 - **hook:** stop the restart loop from holding the caller's stdout
+
+### Maintenance
+
+- **release:** 1.2.5
 
 ## v1.2.4 - 2026-11-15
 
@@ -139,7 +163,7 @@ All notable changes to this project. Generated from Conventional Commits with
 
 - **release:** 1.1.6
 
-## v1.1.5 - 2026-11-15
+## v1.1.5-test - 2026-11-15
 
 ### Bug fixes
 
