@@ -3,6 +3,7 @@ ID=com.neoscaler.bpr1s-keymapper
 BIN_NAME=bpr1s-keymapper
 PIDFILE=/tmp/bpr1s-keymapper.loop.pid
 LOG=/tmp/bpr1s-keymapper.log
+VERBOSE_FLAG=/var/lib/webosbrew/bpr1s-keymapper/verbose
 if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
     [ "$1" = restart ] || exit 0
     kill "$(cat "$PIDFILE")" 2>/dev/null
@@ -29,7 +30,11 @@ BIN="$APP_DIR/bin/$BIN_NAME"
     trap '[ -n "$child" ] && kill "$child" 2>/dev/null; exit 0' TERM INT
     fails=0
     while [ -x "$BIN" ] && [ "$fails" -lt 5 ]; do
-        nice -n 19 "$BIN" </dev/null >>"$LOG" 2>&1 &
+        if [ -f "$VERBOSE_FLAG" ]; then
+            nice -n 19 "$BIN" --verbose </dev/null >>"$LOG" 2>&1 &
+        else
+            nice -n 19 "$BIN" </dev/null >>"$LOG" 2>&1 &
+        fi
         child=$!
         wait "$child"
         child=

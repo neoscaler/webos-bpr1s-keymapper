@@ -96,6 +96,21 @@
   .actions button + button { margin-left: 16px; }
   .actions span { margin-left: 20px; font-size: 20px; }
 
+  .diag { margin-top: 24px; }
+  .diag pre {
+    background: #10131a;
+    border: 1px solid #2a3140;
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin: 16px 0 0;
+    max-height: 320px;
+    overflow: auto;
+    font-size: 15px;
+    line-height: 1.35;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
   .hint { color: var(--dim); font-size: 18px; margin: 12px 0 0; }
   .ok { color: var(--accent); }
   .no { color: var(--bad); }
@@ -138,6 +153,16 @@
     <p class="hint" id="cfgerr"></p>
   </section>
 </div>
+
+<section class="card diag">
+  <h2>Diagnostics</h2>
+  <div class="actions">
+    <button id="verbose">Verbose log: off</button>
+    <button id="logclear">Clear log</button>
+    <span id="diagmsg"></span>
+  </div>
+  <pre id="log">&hellip;</pre>
+</section>
 
 <footer>OK sends ENTER and the Back key sends the real Back key. Both are fixed.</footer>
 
@@ -185,6 +210,8 @@ function parse(text) {
 
 var CFG_DIR = '/var/lib/webosbrew/bpr1s-keymapper';
 var CFG_FILE = CFG_DIR + '/keymap.conf';
+var LOG_FILE = '/tmp/bpr1s-keymapper.log';
+var VERBOSE_FLAG = CFG_DIR + '/verbose';
 var OWN_ID = 'com.neoscaler.bpr1s-keymapper';
 var BUTTONS = ['square', 'triangle', 'circle'];
 var CYCLE_HDMI = 'cycle:com.webos.app.hdmi1,com.webos.app.hdmi2,com.webos.app.hdmi3,com.webos.app.hdmi4';
@@ -490,8 +517,72 @@ function pollExec() {
   });
 }
 
+var diagBusy = false;
+
+function pollDiag() {
+  if (diagBusy) return;
+  if (typeof WebOSServiceBridge !== 'function') {
+    set('diagmsg', 'no Homebrew Channel service', 'no');
+    return;
+  }
+  diagBusy = true;
+  exec('[ -f ' + VERBOSE_FLAG + ' ] && echo V=1 || echo V=0; ' +
+       'echo "===LOG==="; tail -n 200 ' + LOG_FILE + ' 2>/dev/null',
+    function (ok, out) {
+      diagBusy = false;
+      if (!ok) {
+        set('diagmsg', 'log unreadable: ' + out, 'no');
+        return;
+      }
+      var text = String(out || '');
+      var at = text.indexOf('===LOG===');
+      var flag = at === -1 ? text : text.slice(0, at);
+      var body = at === -1 ? '' : text.slice(at + 9).replace(/^\r?\n/, '');
+      set('verbose', 'Verbose log: ' + (flag.indexOf('V=1') !== -1 ? 'on' : 'off'));
+      var el = document.getElementById('log');
+      el.textContent = body || '(empty - enable the verbose log, then use the remote)';
+      el.scrollTop = el.scrollHeight;
+      set('diagmsg', '');
+    });
+}
+
+function toggleVerbose() {
+  set('diagmsg', 'restarting...', '');
+  exec('D=' + CFG_DIR + '; mkdir -p "$D"; ' +
+       'if [ -f "$D/verbose" ]; then rm -f "$D/verbose"; else : > "$D/verbose"; fi; ' +
+       'H=/var/lib/webosbrew/init.d/60-bpr1s-keymapper; ' +
+       '[ -f "$H" ] || { echo NOHOOK; exit 0; }; ' +
+       '/bin/sh "$H" restart >/dev/null 2>&1; sleep 1; ' +
+       'pidof bpr1s-keymapper >/dev/null && echo VOK || echo NOFIRE',
+    function (ok, out) {
+      if (ok && out.indexOf('VOK') !== -1) {
+        set('diagmsg', 'applied', 'ok');
+        setTimeout(pollDiag, 1500);
+      } else if (ok && out.indexOf('NOHOOK') !== -1) {
+        set('diagmsg', 'autostart hook missing - open the app as root once', 'no');
+      } else if (ok && out.indexOf('NOFIRE') !== -1) {
+        set('diagmsg', 'daemon did not start - check the Service card', 'no');
+      } else {
+        set('diagmsg', 'failed: ' + out, 'no');
+      }
+    });
+}
+
+function clearLog() {
+  exec(': > ' + LOG_FILE + '; echo CLOK', function (ok, out) {
+    if (ok && out.indexOf('CLOK') !== -1) {
+      set('diagmsg', 'log cleared', 'ok');
+      pollDiag();
+    } else {
+      set('diagmsg', 'clear failed: ' + out, 'no');
+    }
+  });
+}
+
 document.getElementById('save').onclick = saveMapping;
 document.getElementById('reset').onclick = resetMapping;
+document.getElementById('verbose').onclick = toggleVerbose;
+document.getElementById('logclear').onclick = clearLog;
 for (var i = 0; i < BUTTONS.length; i++)
   document.getElementById('sel-' + BUTTONS[i]).onchange = updateHint;
 
@@ -536,7 +627,9 @@ function initFocus() {
     document.getElementById('sel-triangle'),
     document.getElementById('sel-circle'),
     document.getElementById('save'),
-    document.getElementById('reset')
+    document.getElementById('reset'),
+    document.getElementById('verbose'),
+    document.getElementById('logclear')
   ];
   for (var i = 0; i < focusables.length; i++) {
     (function (idx) {
@@ -570,6 +663,8 @@ if (location.protocol === 'file:') {
   pollXhr();
   setInterval(pollXhr, 2000);
 }
+pollDiag();
+setInterval(pollDiag, 4000);
 setupAutostart();
 loadApps();
 </script>
