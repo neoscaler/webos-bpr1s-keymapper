@@ -100,6 +100,11 @@ and the event count. The page only polls while it is open (every 2 s).
 The daemon refreshes `status.json` every 30 s, so a killed daemon cannot leave the page
 showing a stale "running: yes": the page treats a heartbeat older than 90 s as stopped.
 
+The **Diagnostics** card toggles verbose logging and shows the last log lines without SSH. The
+flag lives in `/var/lib/webosbrew/bpr1s-keymapper/verbose`, the startup hook reads it, and the
+log is `/tmp/bpr1s-keymapper.log` (cleared on reboot). Leave it off for normal use: verbose
+writes a line for every key press.
+
 ## Changing the key mapping
 
 The page has a **Key mapping** section: one dropdown per shape button, **Save** and

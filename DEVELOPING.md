@@ -104,6 +104,11 @@ cc -O2 -Wall -Wextra -Werror -std=c99 -o /tmp/keymap-test src/keymap.c src/keyma
 
 ## Debugging
 
+The app's **Diagnostics** card toggles verbose logging without SSH: the button writes
+`/var/lib/webosbrew/bpr1s-keymapper/verbose`, the init hook passes `--verbose` when the flag
+exists, and the card shows the last 200 lines of `/tmp/bpr1s-keymapper.log`. Manual start is
+still useful without the Homebrew Channel service:
+
 Manual start with verbose logging:
 
 ```sh
@@ -113,6 +118,11 @@ Manual start with verbose logging:
 `BPR1S_STATUS_PATH` overrides the `status.json` location. Without it the daemon derives the
 path from `/proc/self/exe` (`<appdir>/bin/bpr1s-keymapper` → `<appdir>/status.json`), so it
 also works when the app is installed under `/media/cryptofs/apps`.
+
+`--verbose` also logs lost-key diagnostics: `SYN_DROPPED` (the daemon's evdev buffer
+overflowed, so events are missing) and `diagnose: key ... already down` (the kernel still
+considers an injected key held, so it drops the next down without an error). Both point at a
+press that will not arrive.
 
 Resource usage on the target can be checked without stopping the service:
 
