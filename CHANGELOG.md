@@ -3,6 +3,16 @@
 All notable changes to this project. Generated from Conventional Commits with
 `git-cliff -o CHANGELOG.md`.
 
+## v1.3.1 - 2026-12-14
+
+### Bug fixes
+
+- **app:** separate settings from status and page the whole log
+
+### Documentation
+
+- describe the status page order and log paging
+
 ## v1.3.0 - 2026-12-13
 
 ### Documentation
@@ -22,6 +32,7 @@ All notable changes to this project. Generated from Conventional Commits with
 ### Maintenance
 
 - **repo:** regenerate manifest appDescription
+- **release:** 1.3.0
 
 ## v1.2.5 - 2026-11-15
 

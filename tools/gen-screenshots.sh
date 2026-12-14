@@ -28,7 +28,7 @@ def select(browser_id, label, focus=False):
 
 STATUS = [
     ('<span class="value" id="version">&hellip;</span>',
-     '<span class="value" id="version">1.2.5</span>'),
+     '<span class="value" id="version">1.3.1</span>'),
     ('<span id="autostart" class="pill">&hellip;</span>',
      '<span id="autostart" class="pill ok">installed</span>'),
     ('<span id="running" class="pill">&hellip;</span>',
@@ -46,6 +46,22 @@ STATUS = [
 out = html
 for old, new in STATUS:
     out = out.replace(old, new)
+LOG_SAMPLE = """18:02:11 opened /dev/input/event5 (write target)
+18:02:11 Square: cycle:com.webos.app.hdmi1,com.webos.app.hdmi2,com.webos.app.hdmi3,com.webos.app.hdmi4
+18:02:11 Triangle: launch:com.webos.app.home
+18:02:11 Circle: launch:com.webos.app.livetv
+18:02:14 unmapped key 0x67 value 1
+18:02:14 unmapped key 0x67 value 0
+18:02:16 inject key 0x1c value 1 (ok)
+18:02:16 inject key 0x1c value 0 (ok)
+18:02:18 key 0x7f -> cycle com.webos.app.hdmi1 (1/4)
+18:02:21 key 0xac -> launch com.webos.app.home
+18:02:23 key 0x9e -> special key BACK
+18:02:25 unmapped key 0x6c value 1"""
+out = out.replace('<span id="logpos">&hellip;</span>',
+                  '<span id="logpos">lines 1-12 of 12</span>')
+out = out.replace('<pre id="log">&hellip;</pre>',
+                  f'<pre id="log">{LOG_SAMPLE}</pre>')
 for browser_id, label, focus in [
     ("sel-square", "Cycle HDMI 1-4", True),
     ("sel-triangle", "Home", False),
