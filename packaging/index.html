@@ -29,12 +29,24 @@
   h1 { font-size: 40px; margin: 0; font-weight: 600; }
   .sub { color: var(--dim); font-size: 20px; margin: 4px 0 0; }
 
-  .grid {
+  .layout {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    grid-template-columns: 1.1fr 1fr 1.3fr;
     grid-gap: 24px;
     align-items: start;
   }
+  .layout > .group {
+    margin: 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 16px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--dim);
+    font-weight: 600;
+  }
+  .layout > .ops { grid-column: 2 / span 2; }
+  .layout > .settings { grid-column: 1; }
   .card {
     background: var(--card);
     border: 1px solid var(--line);
@@ -93,17 +105,18 @@
   }
 
   .actions { display: flex; align-items: center; margin-top: 24px; }
+  .actions.lognav { margin-top: 16px; }
   .actions button + button { margin-left: 16px; }
   .actions span { margin-left: 20px; font-size: 20px; }
+  button.off { color: var(--dim); }
 
-  .diag { margin-top: 24px; }
   .diag pre {
     background: #10131a;
     border: 1px solid #2a3140;
     border-radius: 12px;
-    padding: 16px 20px;
-    margin: 16px 0 0;
-    max-height: 320px;
+    padding: 12px 16px;
+    margin: 12px 0 0;
+    height: 34.5em;
     overflow: auto;
     font-size: 15px;
     line-height: 1.35;
@@ -126,17 +139,9 @@
   </div>
 </header>
 
-<div class="grid">
-  <section class="card">
-    <h2>Service</h2>
-    <div class="row"><span class="label">Version</span><span class="value" id="version">&hellip;</span></div>
-    <div class="row"><span class="label">Autostart</span><span id="autostart" class="pill">&hellip;</span></div>
-    <div class="row"><span class="label">Daemon</span><span id="running" class="pill">&hellip;</span></div>
-    <div class="row"><span class="label">Adapter found</span><span id="dongle" class="pill">&hellip;</span></div>
-    <div class="row"><span class="label">Write target</span><span class="value small" id="target">&hellip;</span></div>
-    <div class="row"><span class="label">Last key</span><span class="value" id="lastkey">&hellip;</span></div>
-    <div class="row"><span class="label">Mapped events</span><span class="value" id="events">&hellip;</span></div>
-  </section>
+<div class="layout">
+  <h2 class="group settings">Settings</h2>
+  <h2 class="group ops">Status &amp; diagnostics</h2>
 
   <section class="card">
     <h2>Key mapping</h2>
@@ -152,17 +157,33 @@
     <p class="hint" id="maphint"></p>
     <p class="hint" id="cfgerr"></p>
   </section>
-</div>
 
-<section class="card diag">
-  <h2>Diagnostics</h2>
-  <div class="actions">
-    <button id="verbose">Verbose log: off</button>
-    <button id="logclear">Clear log</button>
-    <span id="diagmsg"></span>
-  </div>
-  <pre id="log">&hellip;</pre>
-</section>
+  <section class="card">
+    <h2>Service</h2>
+    <div class="row"><span class="label">Version</span><span class="value" id="version">&hellip;</span></div>
+    <div class="row"><span class="label">Autostart</span><span id="autostart" class="pill">&hellip;</span></div>
+    <div class="row"><span class="label">Daemon</span><span id="running" class="pill">&hellip;</span></div>
+    <div class="row"><span class="label">Adapter found</span><span id="dongle" class="pill">&hellip;</span></div>
+    <div class="row"><span class="label">Write target</span><span class="value small" id="target">&hellip;</span></div>
+    <div class="row"><span class="label">Last key</span><span class="value" id="lastkey">&hellip;</span></div>
+    <div class="row"><span class="label">Mapped events</span><span class="value" id="events">&hellip;</span></div>
+  </section>
+
+  <section class="card diag">
+    <h2>Log</h2>
+    <div class="actions">
+      <button id="verbose">Verbose log: off</button>
+      <button id="logclear">Clear log</button>
+      <span id="diagmsg"></span>
+    </div>
+    <div class="actions lognav">
+      <button id="logolder">Older</button>
+      <button id="lognewer">Newer</button>
+      <span id="logpos">&hellip;</span>
+    </div>
+    <pre id="log">&hellip;</pre>
+  </section>
+</div>
 
 <footer>OK sends ENTER and the Back key sends the real Back key. Both are fixed.</footer>
 
@@ -517,31 +538,84 @@ function pollExec() {
   });
 }
 
-var diagBusy = false;
+var LOG_PAGE = 24;
+var logPage = 0;
+var logTotal = 0;
+var logBusy = false;
+var logSeq = 0;
+
+function showLog(lines, first) {
+  var el = document.getElementById('log');
+  el.textContent = lines.length ? lines.join('\n')
+    : '(empty - enable the verbose log, then use the remote)';
+  el.scrollTop = 0;
+  document.getElementById('lognewer').classList.toggle('off', logPage === 0);
+  document.getElementById('logolder').classList.toggle('off', first <= 1);
+  set('logpos', logTotal ? 'lines ' + first + '-' + (first + lines.length - 1) +
+                           ' of ' + logTotal : 'empty');
+}
+
+function fetchLogPage(page) {
+  if (page <= 0) {
+    logPage = 0;
+    logSeq++;
+    logBusy = false;
+    pollDiag();
+    return;
+  }
+  var end = logTotal - page * LOG_PAGE;
+  if (end < 1) return;
+  var start = end - LOG_PAGE + 1;
+  if (start < 1) start = 1;
+  logPage = page;
+  var seq = ++logSeq;
+  logBusy = true;
+  exec('sed -n "' + start + ',' + end + 'p" ' + LOG_FILE + ' 2>/dev/null; true',
+    function (ok, out) {
+      if (seq !== logSeq) return;
+      logBusy = false;
+      var lines = String(out || '').replace(/\n$/, '').split('\n');
+      if (lines.length === 1 && lines[0] === '') lines = [];
+      showLog(lines, start);
+    });
+}
+
+function logOlder() { if (logTotal) fetchLogPage(logPage + 1); }
+function logNewer() { if (logPage > 0) fetchLogPage(logPage - 1); }
 
 function pollDiag() {
-  if (diagBusy) return;
+  if (logBusy || logPage !== 0) return;
   if (typeof WebOSServiceBridge !== 'function') {
     set('diagmsg', 'no Homebrew Channel service', 'no');
     return;
   }
-  diagBusy = true;
+  logBusy = true;
+  var seq = ++logSeq;
   exec('[ -f ' + VERBOSE_FLAG + ' ] && echo V=1 || echo V=0; ' +
-       'echo "===LOG==="; tail -n 200 ' + LOG_FILE + ' 2>/dev/null',
+       'echo "===COUNT==="; wc -l < ' + LOG_FILE + ' 2>/dev/null; ' +
+       'echo "===TAIL==="; tail -n ' + LOG_PAGE + ' ' + LOG_FILE + ' 2>/dev/null; true',
     function (ok, out) {
-      diagBusy = false;
+      if (seq !== logSeq) return;
+      logBusy = false;
       if (!ok) {
         set('diagmsg', 'log unreadable: ' + out, 'no');
         return;
       }
       var text = String(out || '');
-      var at = text.indexOf('===LOG===');
-      var flag = at === -1 ? text : text.slice(0, at);
-      var body = at === -1 ? '' : text.slice(at + 9).replace(/^\r?\n/, '');
+      var countAt = text.indexOf('===COUNT===');
+      var tailAt = text.indexOf('===TAIL===');
+      var flag = countAt === -1 ? text : text.slice(0, countAt);
+      var totalText = (countAt === -1 || tailAt === -1) ? ''
+        : text.slice(countAt + 11, tailAt);
+      var body = tailAt === -1 ? '' : text.slice(tailAt + 10).replace(/^\r?\n/, '');
+      var total = parseInt(totalText, 10);
+      if (isNaN(total)) total = 0;
+      var lines = body.replace(/\n$/, '').split('\n');
+      if (lines.length === 1 && lines[0] === '') lines = [];
+      logTotal = total;
+      logPage = 0;
       set('verbose', 'Verbose log: ' + (flag.indexOf('V=1') !== -1 ? 'on' : 'off'));
-      var el = document.getElementById('log');
-      el.textContent = body || '(empty - enable the verbose log, then use the remote)';
-      el.scrollTop = el.scrollHeight;
+      showLog(lines, total - lines.length + 1);
       set('diagmsg', '');
     });
 }
@@ -571,6 +645,10 @@ function toggleVerbose() {
 function clearLog() {
   exec(': > ' + LOG_FILE + '; echo CLOK', function (ok, out) {
     if (ok && out.indexOf('CLOK') !== -1) {
+      logPage = 0;
+      logTotal = 0;
+      logSeq++;
+      logBusy = false;
       set('diagmsg', 'log cleared', 'ok');
       pollDiag();
     } else {
@@ -583,6 +661,8 @@ document.getElementById('save').onclick = saveMapping;
 document.getElementById('reset').onclick = resetMapping;
 document.getElementById('verbose').onclick = toggleVerbose;
 document.getElementById('logclear').onclick = clearLog;
+document.getElementById('logolder').onclick = logOlder;
+document.getElementById('lognewer').onclick = logNewer;
 for (var i = 0; i < BUTTONS.length; i++)
   document.getElementById('sel-' + BUTTONS[i]).onchange = updateHint;
 
@@ -592,7 +672,7 @@ var focusIdx = -1;
 function markFocus(idx) {
   focusIdx = idx;
   for (var j = 0; j < focusables.length; j++)
-    focusables[j].className = j === idx ? 'focus' : '';
+    focusables[j].classList.toggle('focus', j === idx);
 }
 
 function setFocus(idx) {
@@ -629,7 +709,9 @@ function initFocus() {
     document.getElementById('save'),
     document.getElementById('reset'),
     document.getElementById('verbose'),
-    document.getElementById('logclear')
+    document.getElementById('logclear'),
+    document.getElementById('logolder'),
+    document.getElementById('lognewer')
   ];
   for (var i = 0; i < focusables.length; i++) {
     (function (idx) {
