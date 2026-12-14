@@ -104,9 +104,10 @@ cc -O2 -Wall -Wextra -Werror -std=c99 -o /tmp/keymap-test src/keymap.c src/keyma
 
 ## Debugging
 
-The app's **Diagnostics** card toggles verbose logging without SSH: the button writes
-`/var/lib/webosbrew/bpr1s-keymapper/verbose`, the init hook passes `--verbose` when the flag
-exists, and the card shows the last 200 lines of `/tmp/bpr1s-keymapper.log`. Manual start is
+The app's **Log** card (under Status &amp; diagnostics) toggles verbose logging without SSH: the
+button writes `/var/lib/webosbrew/bpr1s-keymapper/verbose`, the init hook passes `--verbose`
+when the flag exists, and the card shows `/tmp/bpr1s-keymapper.log` 18 lines per page (Older /
+Newer; `wc -l` plus `sed` fetch one page, so the whole file stays reachable). Manual start is
 still useful without the Homebrew Channel service:
 
 Manual start with verbose logging:
